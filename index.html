@@ -1,0 +1,354 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NutriScanner Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .scanner-video { width: 100%; height: 100%; object-fit: cover; }
+        .scan-frame {
+            box-shadow: 0 0 0 4000px rgba(0, 0, 0, 0.5);
+        }
+        @keyframes scan-line {
+            0% { top: 0%; }
+            100% { top: 100%; }
+        }
+        .animate-scan {
+            animation: scan-line 2s linear infinite;
+        }
+        .product-enter {
+            animation: slideIn 0.3s ease-out forwards;
+        }
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+<link rel="stylesheet" href="/index.css">
+</head>
+<body class="bg-gray-50 text-gray-900 min-h-screen">
+
+    <!-- Header -->
+    <header class="bg-white/80 backdrop-blur-md border-b border-gray-100 sticky top-0 z-40">
+        <div class="max-w-2xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <div class="bg-indigo-600 p-1.5 rounded-lg text-white">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M2 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V4zM8 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1H9a1 1 0 01-1-1V4zM15 3a1 1 0 00-1 1v12a1 1 0 001 1h2a1 1 0 001-1V4a1 1 0 00-1-1h-2z" />
+                    </svg>
+                </div>
+                <h1 class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-600 to-purple-600">NutriScanner</h1>
+            </div>
+            <button onclick="clearHistory()" class="text-gray-400 hover:text-red-500 text-sm font-medium transition-colors">Clear History</button>
+        </div>
+    </header>
+
+    <main class="max-w-2xl mx-auto px-4 py-8">
+        <!-- Manual Entry -->
+        <section class="mb-10">
+            <div class="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+                <h2 class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Manual Code Entry</h2>
+                <form id="manualForm" class="flex gap-2">
+                    <input 
+                        type="number" 
+                        id="eanInput"
+                        placeholder="Enter barcode..."
+                        class="flex-grow px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all font-mono"
+                    />
+                    <button type="submit" class="px-6 py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 active:scale-95 transition-all">Add</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- Loading & Errors -->
+        <div id="statusArea" class="hidden mb-6"></div>
+
+        <!-- Scanned History -->
+        <section>
+            <div class="flex justify-between items-end mb-6">
+                <h2 class="text-2xl font-black text-gray-800">Results</h2>
+                <span id="itemCount" class="text-gray-400 text-sm font-medium">0 items</span>
+            </div>
+            <div id="productList" class="space-y-4">
+                <!-- Products will be injected here -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Floating Scan Button -->
+    <div class="fixed bottom-8 inset-x-0 flex justify-center z-30">
+        <button onclick="toggleScanner(true)" class="group flex items-center gap-3 bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-full shadow-2xl shadow-indigo-200 transition-all active:scale-90">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 group-hover:rotate-12 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+            </svg>
+            <span class="font-bold text-lg">Scan Now</span>
+        </button>
+    </div>
+
+    <!-- Scanner Overlay -->
+    <div id="scannerOverlay" class="fixed inset-0 z-50 bg-black hidden flex flex-col items-center justify-center">
+        <div class="relative w-full h-full max-w-lg mx-auto overflow-hidden">
+            <video id="scanVideo" autoplay playsinline class="scanner-video"></video>
+            
+            <!-- Scan UI -->
+            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <div class="w-64 h-64 border-2 border-white/30 rounded-3xl relative scan-frame">
+                    <div class="absolute top-0 left-0 w-8 h-8 border-t-4 border-l-4 border-white rounded-tl-2xl"></div>
+                    <div class="absolute top-0 right-0 w-8 h-8 border-t-4 border-r-4 border-white rounded-tr-2xl"></div>
+                    <div class="absolute bottom-0 left-0 w-8 h-8 border-b-4 border-l-4 border-white rounded-bl-2xl"></div>
+                    <div class="absolute bottom-0 right-0 w-8 h-8 border-b-4 border-r-4 border-white rounded-br-2xl"></div>
+                    <div class="absolute inset-x-0 top-0 h-0.5 bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)] animate-scan"></div>
+                </div>
+                <p id="scannerMessage" class="mt-8 text-white font-medium px-4 py-2 bg-black/40 backdrop-blur-md rounded-lg">
+                    Align barcode inside the frame
+                </p>
+            </div>
+
+            <button onclick="toggleScanner(false)" class="absolute top-6 right-6 bg-white/20 hover:bg-white/40 text-white p-3 rounded-full backdrop-blur-md transition-all">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const KCAL_THRESHOLD = 200;
+        const SUGAR_THRESHOLD = 15; // grams per 100g
+        let products = JSON.parse(localStorage.getItem('nutri_scans') || '[]');
+        let scannerStream = null;
+        let detectionLoop = null;
+
+        // --- Core Functions ---
+
+        async function fetchProduct(barcode) {
+            showLoading(`Looking up ${barcode}...`);
+            try {
+                const response = await fetch(`https://world.openfoodfacts.org/api/v0/product/${barcode}.json`);
+                const data = await response.json();
+
+                if (data.status !== 1) {
+                    showError(`Product ${barcode} not found.`);
+                    return;
+                }
+
+                const p = data.product;
+                const kcal = Math.round(p.nutriments?.['energy-kcal_100g'] || p.nutriments?.['energy-kcal'] || 0);
+                const sugar = parseFloat(p.nutriments?.['sugars_100g'] || p.nutriments?.['sugars'] || 0);
+                
+                // Extraction Logic
+                const mineralKeys = ['calcium', 'iron', 'magnesium', 'zinc', 'potassium'];
+                const minerals = mineralKeys
+                    .filter(k => p.nutriments?.[`${k}_100g`] !== undefined)
+                    .map(k => ({ 
+                        name: k.charAt(0).toUpperCase() + k.slice(1), 
+                        val: p.nutriments[`${k}_100g`], 
+                        unit: p.nutriments[`${k}_unit`] || 'mg' 
+                    }));
+
+                const product = {
+                    barcode: p.code,
+                    name: p.product_name || 'Unknown Product',
+                    brand: p.brands || 'Unknown Brand',
+                    image: p.image_front_url,
+                    kcal: kcal,
+                    sugar: parseFloat(sugar.toFixed(1)),
+                    allergens: p.allergens_from_ingredients ? p.allergens_from_ingredients.split(',').map(s => s.trim()) : [],
+                    minerals: minerals,
+                    nutriscore: p.nutriscore_grade,
+                    timestamp: Date.now()
+                };
+
+                products = [product, ...products];
+                saveAndRender();
+                hideStatus();
+            } catch (err) {
+                showError('Network error. Check your connection.');
+            }
+        }
+
+        function saveAndRender() {
+            localStorage.setItem('nutri_scans', JSON.stringify(products));
+            renderProducts();
+        }
+
+        function renderProducts() {
+            const list = document.getElementById('productList');
+            const count = document.getElementById('itemCount');
+            count.innerText = `${products.length} items`;
+            
+            list.innerHTML = products.map((p, idx) => {
+                const isHighKcal = p.kcal > KCAL_THRESHOLD;
+                const kcalColor = isHighKcal ? 'bg-red-100 text-red-600 border-red-200' : 'bg-green-100 text-green-600 border-green-200';
+                const kcalText = isHighKcal ? 'too much K-cal' : 'it is ok';
+
+                const isHighSugar = p.sugar > SUGAR_THRESHOLD;
+                const sugarColor = isHighSugar ? 'bg-red-100 text-red-600 border-red-200' : 'bg-green-100 text-green-600 border-green-200';
+                const sugarText = isHighSugar ? 'too much Sugar' : 'it is ok';
+
+                return `
+                    <div class="product-enter bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-4">
+                        <div class="p-4 flex gap-4 flex-col sm:flex-row">
+                            <div class="w-24 h-24 shrink-0 bg-gray-50 rounded-xl flex items-center justify-center overflow-hidden border border-gray-100 mx-auto sm:mx-0">
+                                ${p.image ? `<img src="${p.image}" class="w-full h-full object-contain">` : `<span class="text-gray-300 text-[10px]">NO IMAGE</span>`}
+                            </div>
+                            <div class="flex-grow">
+                                <div class="flex justify-between">
+                                    <h3 class="font-bold text-gray-800 line-clamp-1">${p.name}</h3>
+                                    <button onclick="removeItem(${idx})" class="text-gray-300 hover:text-red-500 transition-colors">
+                                        <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20"><path d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"/></svg>
+                                    </button>
+                                </div>
+                                <p class="text-xs text-gray-500 mb-3">${p.brand}</p>
+                                
+                                <div class="flex flex-wrap gap-2 mb-4">
+                                    <div class="inline-flex items-center px-3 py-1 rounded-full font-bold text-xs ${kcalColor} border">
+                                        <span class="mr-2">${p.kcal} kcal</span>
+                                        <span class="uppercase opacity-75">${kcalText}</span>
+                                    </div>
+                                    <div class="inline-flex items-center px-3 py-1 rounded-full font-bold text-xs ${sugarColor} border">
+                                        <span class="mr-2">${p.sugar}g sugar</span>
+                                        <span class="uppercase opacity-75">${sugarText}</span>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-2 gap-4 text-[10px]">
+                                    <div>
+                                        <span class="text-gray-400 uppercase font-black block mb-1 tracking-tighter">Allergens</span>
+                                        <div class="flex flex-wrap gap-1">
+                                            ${p.allergens.length ? p.allergens.map(a => `<span class="px-1.5 py-0.5 bg-orange-50 text-orange-600 rounded border border-orange-100">${a}</span>`).join('') : '<span class="italic text-gray-300">None detected</span>'}
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-400 uppercase font-black block mb-1 tracking-tighter">Minerals</span>
+                                        <div class="flex flex-wrap gap-1">
+                                            ${p.minerals.length ? p.minerals.map(m => `<span class="px-1.5 py-0.5 bg-blue-50 text-blue-600 rounded border border-blue-100">${m.name}: ${m.val}${m.unit}</span>`).join('') : '<span class="italic text-gray-300">N/A</span>'}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="bg-gray-50 px-4 py-1.5 border-t border-gray-100 flex justify-between items-center">
+                            <span class="text-[9px] text-gray-400 font-mono tracking-tight">EAN: ${p.barcode}</span>
+                            ${p.nutriscore ? `<div class="flex items-center gap-1.5"><span class="text-[9px] text-gray-400 font-bold uppercase">Nutri-Score</span><span class="text-xs font-black uppercase text-indigo-600">${p.nutriscore}</span></div>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function removeItem(idx) {
+            products.splice(idx, 1);
+            saveAndRender();
+        }
+
+        function clearHistory() {
+            if (confirm('Delete all scan history?')) {
+                products = [];
+                saveAndRender();
+            }
+        }
+
+        // --- Scanner Logic ---
+
+        async function toggleScanner(show) {
+            const overlay = document.getElementById('scannerOverlay');
+            const video = document.getElementById('scanVideo');
+            const msg = document.getElementById('scannerMessage');
+
+            if (show) {
+                overlay.classList.remove('hidden');
+                try {
+                    scannerStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+                    video.srcObject = scannerStream;
+                    
+                    if (!('BarcodeDetector' in window)) {
+                        msg.innerHTML = "Auto-scan not supported.<br><span class='text-xs font-normal'>Please use manual entry below or Chrome for Android.</span>";
+                        msg.classList.add('text-yellow-400');
+                    } else {
+                        startDetection();
+                    }
+                } catch (err) {
+                    alert('Camera error: ' + err.message);
+                    toggleScanner(false);
+                }
+            } else {
+                overlay.classList.add('hidden');
+                if (scannerStream) {
+                    scannerStream.getTracks().forEach(t => t.stop());
+                }
+                cancelAnimationFrame(detectionLoop);
+            }
+        }
+
+        async function startDetection() {
+            const video = document.getElementById('scanVideo');
+            // @ts-ignore
+            const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+
+            const loop = async () => {
+                if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    try {
+                        const barcodes = await detector.detect(video);
+                        if (barcodes.length > 0) {
+                            const code = barcodes[0].rawValue;
+                            toggleScanner(false);
+                            fetchProduct(code);
+                            return;
+                        }
+                    } catch (e) { console.error(e); }
+                }
+                detectionLoop = requestAnimationFrame(loop);
+            };
+            loop();
+        }
+
+        // --- UI Utils ---
+
+        function showLoading(text) {
+            const area = document.getElementById('statusArea');
+            area.innerHTML = `
+                <div class="flex items-center gap-3 p-4 bg-indigo-50 text-indigo-600 rounded-2xl border border-indigo-100 shadow-sm">
+                    <div class="w-4 h-4 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+                    <span class="font-medium">${text}</span>
+                </div>
+            `;
+            area.classList.remove('hidden');
+        }
+
+        function showError(text) {
+            const area = document.getElementById('statusArea');
+            area.innerHTML = `
+                <div class="p-4 bg-red-50 text-red-600 rounded-2xl border border-red-100 flex items-center gap-2 shadow-sm">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <span class="font-medium">${text}</span>
+                </div>
+            `;
+            area.classList.remove('hidden');
+            setTimeout(hideStatus, 4000);
+        }
+
+        function hideStatus() {
+            document.getElementById('statusArea').classList.add('hidden');
+        }
+
+        // --- Init ---
+
+        document.getElementById('manualForm').onsubmit = (e) => {
+            e.preventDefault();
+            const val = document.getElementById('eanInput').value.trim();
+            if (val) {
+                fetchProduct(val);
+                document.getElementById('eanInput').value = '';
+            }
+        };
+
+        renderProducts();
+    </script>
+<script type="module" src="/index.tsx"></script>
+</body>
+</html>

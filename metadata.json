@@ -1,0 +1,8 @@
+
+{
+  "name": "Smart Scan Nutri-Tracker",
+  "description": "Scan product barcodes to instantly see nutritional information, calories, and allergens with smart warnings.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
